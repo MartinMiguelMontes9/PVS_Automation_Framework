@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Login Automation Suite – Reporte de Pruebas</title>
+<style>
+  :root {
+    --c-bg: #0f1117;
+    --c-card: #1a1d27;
+    --c-border: #2a2d3a;
+    --c-text: #e4e6ef;
+    --c-muted: #8b8fa3;
+    --c-pass: #22c55e;
+    --c-pass-bg: rgba(34,197,94,.12);
+    --c-fail: #ef4444;
+    --c-fail-bg: rgba(239,68,68,.12);
+    --c-skip: #f59e0b;
+    --c-skip-bg: rgba(245,158,11,.12);
+    --c-error: #a855f7;
+    --c-error-bg: rgba(168,85,247,.12);
+    --c-accent: #6366f1;
+    --radius: 10px;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'Segoe UI',system-ui,-apple-system,sans-serif; background:var(--c-bg); color:var(--c-text); line-height:1.6; }
+
+  /* ── Layout ─────────────────────────────── */
+  .container { max-width:1200px; margin:0 auto; padding:24px 20px; }
+  header { text-align:center; padding:32px 0 16px; }
+  header h1 { font-size:1.8rem; font-weight:700; }
+  header p { color:var(--c-muted); font-size:.9rem; margin-top:4px; }
+  .badge { display:inline-block; padding:3px 14px; border-radius:20px; font-size:.8rem; font-weight:600; margin-top:10px; }
+  .badge.passed { background:var(--c-pass-bg); color:var(--c-pass); }
+  .badge.failed { background:var(--c-fail-bg); color:var(--c-fail); }
+
+  /* ── Dashboard cards ────────────────────── */
+  .dashboard { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:14px; margin:24px 0; }
+  .metric-card { background:var(--c-card); border:1px solid var(--c-border); border-radius:var(--radius); padding:18px; text-align:center; }
+  .metric-card .value { font-size:2rem; font-weight:700; }
+  .metric-card .label { font-size:.8rem; color:var(--c-muted); text-transform:uppercase; letter-spacing:.5px; margin-top:2px; }
+  .metric-card.pass .value { color:var(--c-pass); }
+  .metric-card.fail .value { color:var(--c-fail); }
+  .metric-card.skip .value { color:var(--c-skip); }
+  .metric-card.error .value { color:var(--c-error); }
+
+  /* ── Donut chart ────────────────────────── */
+  .chart-section { display:flex; justify-content:center; align-items:center; gap:32px; margin:28px 0; flex-wrap:wrap; }
+  .donut-chart svg { width:180px; height:180px; }
+  .chart-legend { display:flex; flex-direction:column; gap:8px; }
+  .legend-item { display:flex; align-items:center; gap:8px; font-size:.85rem; }
+  .legend-dot { width:12px; height:12px; border-radius:3px; }
+
+  /* ── Filters ────────────────────────────── */
+  .filters { display:flex; gap:8px; margin:20px 0; flex-wrap:wrap; }
+  .filter-btn { background:var(--c-card); border:1px solid var(--c-border); color:var(--c-muted); padding:6px 16px; border-radius:20px; cursor:pointer; font-size:.82rem; transition:all .2s; }
+  .filter-btn:hover, .filter-btn.active { background:var(--c-accent); color:#fff; border-color:var(--c-accent); }
+
+  /* ── Test table ─────────────────────────── */
+  .test-table { width:100%; border-collapse:separate; border-spacing:0; background:var(--c-card); border:1px solid var(--c-border); border-radius:var(--radius); overflow:hidden; margin-bottom:24px; }
+  .test-table th { background:#14161f; padding:12px 16px; text-align:left; font-size:.78rem; text-transform:uppercase; letter-spacing:.5px; color:var(--c-muted); }
+  .test-table td { padding:12px 16px; border-top:1px solid var(--c-border); font-size:.88rem; vertical-align:top; }
+  .test-table tr.row-passed td:first-child { border-left:3px solid var(--c-pass); }
+  .test-table tr.row-failed td:first-child { border-left:3px solid var(--c-fail); }
+  .test-table tr.row-skipped td:first-child { border-left:3px solid var(--c-skip); }
+  .test-table tr.row-error td:first-child { border-left:3px solid var(--c-error); }
+  .status-pill { display:inline-block; padding:2px 10px; border-radius:12px; font-size:.75rem; font-weight:600; text-transform:uppercase; }
+  .status-pill.passed { background:var(--c-pass-bg); color:var(--c-pass); }
+  .status-pill.failed { background:var(--c-fail-bg); color:var(--c-fail); }
+  .status-pill.skipped { background:var(--c-skip-bg); color:var(--c-skip); }
+  .status-pill.error { background:var(--c-error-bg); color:var(--c-error); }
+  .test-name { font-weight:500; }
+  .test-class { font-size:.78rem; color:var(--c-muted); margin-top:2px; }
+  .duration { font-variant-numeric:tabular-nums; color:var(--c-muted); white-space:nowrap; }
+  .markers { display:flex; gap:4px; flex-wrap:wrap; }
+  .marker-tag { background:rgba(99,102,241,.15); color:var(--c-accent); font-size:.7rem; padding:1px 8px; border-radius:10px; }
+
+  /* ── Expandable details ─────────────────── */
+  .detail-toggle { cursor:pointer; color:var(--c-accent); font-size:.8rem; display:inline-flex; align-items:center; gap:4px; }
+  .detail-toggle:hover { text-decoration:underline; }
+  .detail-content { display:none; margin-top:8px; }
+  .detail-content.open { display:block; }
+  .traceback-box { background:#11131a; border:1px solid var(--c-border); border-radius:6px; padding:12px; font-family:'Fira Code',monospace; font-size:.78rem; color:#f87171; overflow-x:auto; white-space:pre-wrap; word-break:break-word; max-height:300px; overflow-y:auto; margin-top:6px; }
+  .screenshot-box { margin-top:8px; }
+  .screenshot-box img { max-width:100%; border-radius:6px; border:1px solid var(--c-border); }
+
+  /* ── Environment ────────────────────────── */
+  .env-section { background:var(--c-card); border:1px solid var(--c-border); border-radius:var(--radius); padding:20px; margin-top:20px; }
+  .env-section h3 { font-size:.9rem; margin-bottom:12px; color:var(--c-muted); }
+  .env-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:8px; }
+  .env-item { font-size:.83rem; }
+  .env-item span { color:var(--c-muted); }
+
+  /* ── Footer ─────────────────────────────── */
+  footer { text-align:center; padding:28px 0 16px; color:var(--c-muted); font-size:.78rem; }
+
+  /* ── Responsive ─────────────────────────── */
+  @media(max-width:768px) {
+    .dashboard { grid-template-columns:repeat(2,1fr); }
+    .test-table { font-size:.82rem; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <header>
+    <h1>📊 Login Automation Suite</h1>
+    <p>Ejecutado: 04/03/2026 a las 09:06:38</p>
+    <div class="badge passed">PASSED</div>
+  </header>
+
+  <!-- Dashboard -->
+  <div class="dashboard">
+    <div class="metric-card">
+      <div class="value">16</div>
+      <div class="label">Total</div>
+    </div>
+    <div class="metric-card pass">
+      <div class="value">16</div>
+      <div class="label">Pasaron</div>
+    </div>
+    <div class="metric-card fail">
+      <div class="value">0</div>
+      <div class="label">Fallaron</div>
+    </div>
+    <div class="metric-card skip">
+      <div class="value">0</div>
+      <div class="label">Omitidos</div>
+    </div>
+    <div class="metric-card error">
+      <div class="value">0</div>
+      <div class="label">Errores</div>
+    </div>
+    <div class="metric-card">
+      <div class="value">77.4s</div>
+      <div class="label">Duración</div>
+    </div>
+  </div>
+
+  <!-- Donut Chart -->
+  <div class="chart-section">
+    <div class="donut-chart">
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      <svg viewBox="0 0 100 100">
+        <circle cx="50" cy="50" r="45" fill="none" stroke="var(--c-border)" stroke-width="10"/>
+        <!-- Passed -->
+        <circle cx="50" cy="50" r="45" fill="none" stroke="var(--c-pass)" stroke-width="10"
+          stroke-dasharray="282.74 0.0" stroke-dashoffset="0"
+          transform="rotate(-90 50 50)" stroke-linecap="round"/>
+        <!-- Failed -->
+        <circle cx="50" cy="50" r="45" fill="none" stroke="var(--c-fail)" stroke-width="10"
+          stroke-dasharray="0.0 282.74" stroke-dashoffset="-282.74"
+          transform="rotate(-90 50 50)" stroke-linecap="round"/>
+        <!-- Skipped -->
+        <circle cx="50" cy="50" r="45" fill="none" stroke="var(--c-skip)" stroke-width="10"
+          stroke-dasharray="0.0 282.74" stroke-dashoffset="-282.74"
+          transform="rotate(-90 50 50)" stroke-linecap="round"/>
+        <!-- Errors -->
+        <circle cx="50" cy="50" r="45" fill="none" stroke="var(--c-error)" stroke-width="10"
+          stroke-dasharray="0.0 282.74" stroke-dashoffset="-282.74"
+          transform="rotate(-90 50 50)" stroke-linecap="round"/>
+        <!-- Center text -->
+        <text x="50" y="46" text-anchor="middle" font-size="16" font-weight="700" fill="var(--c-text)">100%</text>
+        <text x="50" y="58" text-anchor="middle" font-size="6" fill="var(--c-muted)">PASS RATE</text>
+      </svg>
+    </div>
+    <div class="chart-legend">
+      <div class="legend-item"><div class="legend-dot" style="background:var(--c-pass)"></div> Pasaron (16)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--c-fail)"></div> Fallaron (0)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--c-skip)"></div> Omitidos (0)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--c-error)"></div> Errores (0)</div>
+    </div>
+  </div>
+
+  <!-- Filters -->
+  <div class="filters">
+    <button class="filter-btn active" onclick="filterTests('all')">Todos (16)</button>
+    <button class="filter-btn" onclick="filterTests('passed')">✅ Pasaron (16)</button>
+    <button class="filter-btn" onclick="filterTests('failed')">❌ Fallaron (0)</button>
+    <button class="filter-btn" onclick="filterTests('skipped')">⏭ Omitidos (0)</button>
+    
+  </div>
+
+  <!-- Test Results Table -->
+  <table class="test-table">
+    <thead>
+      <tr>
+        <th style="width:5%">#</th>
+        <th style="width:40%">Test</th>
+        <th style="width:12%">Estado</th>
+        <th style="width:10%">Duración</th>
+        <th style="width:13%">Marcadores</th>
+        <th style="width:20%">Detalles</th>
+      </tr>
+    </thead>
+    <tbody>
+      
+      <tr class="test-row row-passed" data-status="passed">
+        <td>1</td>
+        <td>
+          <div class="test-name">test_login_credenciales_validas</div>
+          <div class="test-class">TestLoginExitoso</div>
+        </td>
+        <td><span class="status-pill passed">passed</span></td>
+        <td class="duration">0.65s</td>
+        <td>
+          <div class="markers">
+            <span class="marker-tag">login</span><span class="marker-tag">smoke</span>
+          </div>
+        </td>
+        <td>
+          
+          <span style="color:var(--c-muted);font-size:.8rem;">—</span>
+          
+        </td>
+      </tr>
+      
+      <tr class="test-row row-passed" data-status="passed">
+        <td>2</td>
+        <td>
+          <div class="test-name">test_mensaje_exito_tras_login</div>
+          <div class="test-class">TestLoginExitoso</div>
+        </td>
+        <td><span class="status-pill passed">passed</span></td>
+        <td class="duration">0.68s</td>
+        <td>
+          <div class="markers">
+            <span class="marker-tag">login</span><span class="marker-tag">smoke</span>
+          </div>
+        </td>
+        <td>
+          
+          <span style="color:var(--c-muted);font-size:.8rem;">—</span>
+          
+        </td>
+      </tr>
+      
+      <tr class="test-row row-passed" data-status="passed">
+        <td>3</td>
+        <td>
+          <div class="test-name">test_titulo_pagina_segura</div>
+          <div class="test-class">TestLoginExitoso</div>
+        </td>
+        <td><span class="status-pill passed">passed</span></td>
+        <td class="duration">0.69s</td>
+        <td>
+          <div class="markers">
+            <span class="marker-tag">login</span>
+          </div>
+        </td>
+        <td>
+          
+          <span style="color:var(--c-muted);font-size:.8rem;">—</span>
+          
+        </td>
+      </tr>
+      
+      <tr class="test-row row-passed" data-status="passed">
+        <td>4</td>
+        <td>
+          <div class="test-name">test_boton_logout_visible_tras_login</div>
+          <div class="test-class">TestLoginExitoso</div>
+        </td>
+        <td><span class="status-pill passed">passed</span></td>
+        <td class="duration">0.66s</td>
+        <td>
+          <div class="markers">
+            <span class="marker-tag">login</span>
+          </div>
+        </td>
+        <td>
+          
+          <span style="color:var(--c-muted);font-size:.8rem;">—</span>
+          
+        </td>
+      </tr>
+      
+      <tr class="test-row row-passed" data-status="passed">
+        <td>5</td>
+        <td>
+          <div class="test-name">test_login_usuario_incorrecto</div>
+          <div class="test-class">TestLoginFallido</div>
+        </td>
+        <td><span class="status-pill passed">passed</span></td>
+        <td class="duration">0.69s</td>
+        <td>
+          <div class="markers">
+            <span class="marker-tag">login</span><span class="marker-tag">smoke</span>
+          </div>
+        </td>
+        <td>
+          
+          <span style="color:var(--c-muted);font-size:.8rem;">—</span>
+          
+        </td>
+      </tr>
+      
+      <tr class="test-row row-passed" data-status="passed">
+        <td>6</td>
+        <td>
+          <div class="test-name">test_login_password_incorrecta</div>
+          <div class="test-class">TestLoginFallido</div>
+        </td>
+        <td><span class="status-pill passed">passed</span></td>
+        <td class="duration">0.68s</td>
+        <td>
+          <div class="markers">
+            <span class="marker-tag">login</span><span class="marker-tag">smoke</span>
+          </div>
+        </td>
+        <td>
+          
+          <span style="color:var(--c-muted);font-size:.8rem;">—</span>
+          
+        </td>
+      </tr>
+      
+      <tr class="test-row row-passed" data-status="passed">
+        <td>7</td>
+        <td>
+          <div class="test-name">test_login_campos_vacios</div>
+          <div class="test-class">TestLoginFallido</div>
+        </td>
+        <td><span class="status-pill passed">passed</span></td>
+        <td class="duration">0.57s</td>
+        <td>
+          <div class="markers">
+            <span class="marker-tag">login</span>
+          </div>
+        </td>
+        <td>
+          
+          <span style="color:var(--c-muted);font-size:.8rem;">—</span>
+          
+        </td>
+      </tr>
+      
+      <tr class="test-row row-passed" data-status="passed">
+        <td>8</td>
+        <td>
+          <div class="test-name">test_login_solo_usuario</div>
+          <div class="test-class">TestLoginFallido</div>
+        </td>
+        <td><span class="status-pill passed">passed</span></td>
+        <td class="duration">0.63s</td>
+        <td>
+          <div class="markers">
+            <span class="marker-tag">login</span>
+          </div>
+        </td>
+        <td>
+          
+          <span style="color:var(--c-muted);font-size:.8rem;">—</span>
+          
+        </td>
+      </tr>
+      
+      <tr class="test-row row-passed" data-status="passed">
+        <td>9</td>
+        <td>
+          <div class="test-name">test_login_solo_password</div>
+          <div class="test-class">TestLoginFallido</div>
+        </td>
+        <td><span class="status-pill passed">passed</span></td>
+        <td class="duration">0.62s</td>
+        <td>
+          <div class="markers">
+            <span class="marker-tag">login</span>
+          </div>
+        </td>
+        <td>
+          
+          <span style="color:var(--c-muted);font-size:.8rem;">—</span>
+          
+        </td>
+      </tr>
+      
+      <tr class="test-row row-passed" data-status="passed">
+        <td>10</td>
+        <td>
+          <div class="test-name">test_permanece_en_login_tras_fallo</div>
+          <div class="test-class">TestLoginFallido</div>
+        </td>
+        <td><span class="status-pill passed">passed</span></td>
+        <td class="duration">0.66s</td>
+        <td>
+          <div class="markers">
+            <span class="marker-tag">login</span>
+          </div>
+        </td>
+        <td>
+          
+          <span style="color:var(--c-muted);font-size:.8rem;">—</span>
+          
+        </td>
+      </tr>
+      
+      <tr class="test-row row-passed" data-status="passed">
+        <td>11</td>
+        <td>
+          <div class="test-name">test_logout_exitoso</div>
+          <div class="test-class">TestLogout</div>
+        </td>
+        <td><span class="status-pill passed">passed</span></td>
+        <td class="duration">1.12s</td>
+        <td>
+          <div class="markers">
+            <span class="marker-tag">login</span><span class="marker-tag">smoke</span>
+          </div>
+        </td>
+        <td>
+          
+          <span style="color:var(--c-muted);font-size:.8rem;">—</span>
+          
+        </td>
+      </tr>
+      
+      <tr class="test-row row-passed" data-status="passed">
+        <td>12</td>
+        <td>
+          <div class="test-name">test_mensaje_logout</div>
+          <div class="test-class">TestLogout</div>
+        </td>
+        <td><span class="status-pill passed">passed</span></td>
+        <td class="duration">1.17s</td>
+        <td>
+          <div class="markers">
+            <span class="marker-tag">login</span>
+          </div>
+        </td>
+        <td>
+          
+          <span style="color:var(--c-muted);font-size:.8rem;">—</span>
+          
+        </td>
+      </tr>
+      
+      <tr class="test-row row-passed" data-status="passed">
+        <td>13</td>
+        <td>
+          <div class="test-name">test_titulo_pagina_login</div>
+          <div class="test-class">TestLoginUI</div>
+        </td>
+        <td><span class="status-pill passed">passed</span></td>
+        <td class="duration">0.03s</td>
+        <td>
+          <div class="markers">
+            <span class="marker-tag">login</span>
+          </div>
+        </td>
+        <td>
+          
+          <span style="color:var(--c-muted);font-size:.8rem;">—</span>
+          
+        </td>
+      </tr>
+      
+      <tr class="test-row row-passed" data-status="passed">
+        <td>14</td>
+        <td>
+          <div class="test-name">test_placeholder_username</div>
+          <div class="test-class">TestLoginUI</div>
+        </td>
+        <td><span class="status-pill passed">passed</span></td>
+        <td class="duration">0.03s</td>
+        <td>
+          <div class="markers">
+            <span class="marker-tag">login</span>
+          </div>
+        </td>
+        <td>
+          
+          <span style="color:var(--c-muted);font-size:.8rem;">—</span>
+          
+        </td>
+      </tr>
+      
+      <tr class="test-row row-passed" data-status="passed">
+        <td>15</td>
+        <td>
+          <div class="test-name">test_placeholder_password</div>
+          <div class="test-class">TestLoginUI</div>
+        </td>
+        <td><span class="status-pill passed">passed</span></td>
+        <td class="duration">0.03s</td>
+        <td>
+          <div class="markers">
+            <span class="marker-tag">login</span>
+          </div>
+        </td>
+        <td>
+          
+          <span style="color:var(--c-muted);font-size:.8rem;">—</span>
+          
+        </td>
+      </tr>
+      
+      <tr class="test-row row-passed" data-status="passed">
+        <td>16</td>
+        <td>
+          <div class="test-name">test_boton_login_habilitado</div>
+          <div class="test-class">TestLoginUI</div>
+        </td>
+        <td><span class="status-pill passed">passed</span></td>
+        <td class="duration">0.04s</td>
+        <td>
+          <div class="markers">
+            <span class="marker-tag">login</span>
+          </div>
+        </td>
+        <td>
+          
+          <span style="color:var(--c-muted);font-size:.8rem;">—</span>
+          
+        </td>
+      </tr>
+      
+    </tbody>
+  </table>
+
+  <!-- Environment -->
+  <div class="env-section">
+    <h3>🖥 Entorno de ejecución</h3>
+    <div class="env-grid">
+      <div class="env-item"><span>SO: </span>Darwin 25.3.0</div>
+      <div class="env-item"><span>Python: </span>3.14.3</div>
+      <div class="env-item"><span>Navegador: </span>Chrome</div>
+      <div class="env-item"><span>Selenium: </span>4.27.1</div>
+      <div class="env-item"><span>Headless: </span>Sí</div>
+      <div class="env-item"><span>Base URL: </span>https://the-internet.herokuapp.com</div>
+    </div>
+  </div>
+
+  <footer>
+    Generado automáticamente por Automation Framework &bull;
+    04/03/2026 09:07:56
+  </footer>
+
+</div>
+
+<script>
+function filterTests(status) {
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  event.target.classList.add('active');
+  document.querySelectorAll('.test-row').forEach(row => {
+    row.style.display = (status === 'all' || row.dataset.status === status) ? '' : 'none';
+  });
+}
+function toggleDetail(id) {
+  const el = document.getElementById(id);
+  if (el) el.classList.toggle('open');
+}
+</script>
+</body>
+</html>
